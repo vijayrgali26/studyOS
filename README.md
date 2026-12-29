@@ -13,7 +13,9 @@ For a production build, run `npm run build`, then `npm start`. The API serves th
 
 ## Open StudyOS
 
-Double-click the **StudyOS** shortcut on your Windows desktop. It checks for the local API and frontend, starts whichever is not already running, and opens `http://localhost:5173` in your browser.
+On this computer, double-click the **StudyOS** desktop shortcut. It checks for the local API and frontend, starts whichever is not already running, and opens `http://localhost:5173`.
+
+From a fresh clone, run `npm run dev` from the project root and open `http://localhost:5173`. On Windows, `launch-studyos.ps1` can also be used to start the local services and open the browser.
 
 ## Features
 
