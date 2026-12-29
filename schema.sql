@@ -18,7 +18,10 @@ CREATE TABLE IF NOT EXISTS properties (
   gender VARCHAR(30) NOT NULL,
   rating DECIMAL(2,1),
   image VARCHAR(500),
-  description TEXT
+  description TEXT,
+  owner_id INT NULL,
+  INDEX idx_properties_owner (owner_id),
+  FOREIGN KEY (owner_id) REFERENCES users(id) ON DELETE SET NULL
 );
 
 CREATE TABLE IF NOT EXISTS property_gallery (
@@ -65,6 +68,8 @@ CREATE TABLE IF NOT EXISTS property_details (
   longitude DECIMAL(10,7) NULL,
   created_at DATETIME NULL,
   verification_status ENUM('unverified', 'pending', 'verified', 'rejected') NOT NULL DEFAULT 'unverified',
+  moderation_status ENUM('pending', 'approved', 'rejected', 'suspended') NOT NULL DEFAULT 'approved',
+  moderation_note VARCHAR(1000) NULL,
   FOREIGN KEY (property_id) REFERENCES properties(id) ON DELETE CASCADE,
   INDEX idx_property_details_type_availability (property_type, availability_status),
   INDEX idx_property_details_created (created_at)
@@ -92,6 +97,67 @@ CREATE TABLE IF NOT EXISTS user_roles (
   FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE,
   INDEX idx_user_roles_role (role)
 );
+
+CREATE TABLE IF NOT EXISTS bookings (
+  id BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+  student_id INT NOT NULL,
+  property_id INT NOT NULL,
+  room_option_id INT NOT NULL,
+  move_in_date DATE NOT NULL,
+  status ENUM('pending', 'confirmed', 'rejected', 'cancelled', 'completed') NOT NULL DEFAULT 'pending',
+  created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+  FOREIGN KEY (student_id) REFERENCES users(id) ON DELETE CASCADE,
+  FOREIGN KEY (property_id) REFERENCES properties(id) ON DELETE CASCADE,
+  FOREIGN KEY (room_option_id) REFERENCES property_room_options(id) ON DELETE CASCADE,
+  INDEX idx_booking_room_status (room_option_id, status),
+  INDEX idx_booking_student_created (student_id, created_at),
+  INDEX idx_booking_property_status (property_id, status)
+) ENGINE=InnoDB;
+
+CREATE TABLE IF NOT EXISTS property_visits (
+  id BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+  student_id INT NOT NULL,
+  property_id INT NOT NULL,
+  requested_at DATETIME NOT NULL,
+  message VARCHAR(1000) NULL,
+  status ENUM('pending', 'scheduled', 'declined', 'cancelled', 'completed') NOT NULL DEFAULT 'pending',
+  created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+  FOREIGN KEY (student_id) REFERENCES users(id) ON DELETE CASCADE,
+  FOREIGN KEY (property_id) REFERENCES properties(id) ON DELETE CASCADE,
+  INDEX idx_visit_student_created (student_id, created_at),
+  INDEX idx_visit_property_status_time (property_id, status, requested_at)
+) ENGINE=InnoDB;
+
+CREATE TABLE IF NOT EXISTS reviews (
+  id BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+  student_id INT NOT NULL,
+  property_id INT NOT NULL,
+  rating TINYINT UNSIGNED NOT NULL,
+  body VARCHAR(2000) NOT NULL,
+  status ENUM('pending', 'approved', 'rejected') NOT NULL DEFAULT 'pending',
+  created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+  FOREIGN KEY (student_id) REFERENCES users(id) ON DELETE CASCADE,
+  FOREIGN KEY (property_id) REFERENCES properties(id) ON DELETE CASCADE,
+  UNIQUE KEY uq_review_student_property (student_id, property_id),
+  INDEX idx_review_property_status_created (property_id, status, created_at)
+) ENGINE=InnoDB;
+
+CREATE TABLE IF NOT EXISTS notifications (
+  id BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+  user_id INT NOT NULL,
+  property_id INT NULL,
+  notification_type VARCHAR(40) NOT NULL,
+  title VARCHAR(160) NOT NULL,
+  message VARCHAR(500) NOT NULL,
+  read_at DATETIME NULL,
+  created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE,
+  FOREIGN KEY (property_id) REFERENCES properties(id) ON DELETE SET NULL,
+  INDEX idx_notification_user_unread (user_id, read_at, created_at)
+) ENGINE=InnoDB;
 
 INSERT IGNORE INTO amenities (name) VALUES
   ('Wi-Fi'), ('Meals'), ('AC'), ('Laundry'), ('Power backup'),
@@ -167,3 +233,127 @@ JOIN property_amenities pa ON pa.property_id = d.property_id
 JOIN amenities a ON a.id = pa.amenity_id
 SET d.ac_available = 1
 WHERE a.name = 'AC' AND d.ac_available IS NULL;
+
+CREATE TABLE IF NOT EXISTS roommate_profiles (
+  user_id INT NOT NULL PRIMARY KEY,
+  city VARCHAR(100) NOT NULL,
+  locality VARCHAR(100) NULL,
+  budget_min DECIMAL(10,2) NOT NULL,
+  budget_max DECIMAL(10,2) NOT NULL,
+  college_workplace VARCHAR(180) NULL,
+  sharing_preference ENUM('any', 'private_room', 'shared_room') NOT NULL DEFAULT 'any',
+  food_preference ENUM('no_preference', 'vegetarian', 'non_vegetarian', 'vegan') NOT NULL DEFAULT 'no_preference',
+  sleep_schedule ENUM('flexible', 'early', 'regular', 'night_owl') NOT NULL DEFAULT 'flexible',
+  lifestyle_preferences JSON NOT NULL,
+  bio VARCHAR(1000) NULL,
+  updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+  created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE,
+  INDEX idx_roommate_location_budget (city, budget_min, budget_max)
+) ENGINE=InnoDB;
+
+CREATE TABLE IF NOT EXISTS roommate_connections (
+  id BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+  requester_id INT NOT NULL,
+  recipient_id INT NOT NULL,
+  message VARCHAR(500) NULL,
+  status ENUM('pending', 'accepted', 'rejected', 'cancelled') NOT NULL DEFAULT 'pending',
+  created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+  FOREIGN KEY (requester_id) REFERENCES users(id) ON DELETE CASCADE,
+  FOREIGN KEY (recipient_id) REFERENCES users(id) ON DELETE CASCADE,
+  UNIQUE KEY uq_roommate_connection_pair (requester_id, recipient_id),
+  INDEX idx_roommate_connection_recipient_status (recipient_id, status, created_at)
+) ENGINE=InnoDB;
+
+CREATE TABLE IF NOT EXISTS roommate_messages (
+  id BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+  sender_id INT NOT NULL,
+  recipient_id INT NOT NULL,
+  body VARCHAR(2000) NOT NULL,
+  created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  read_at TIMESTAMP NULL,
+  FOREIGN KEY (sender_id) REFERENCES users(id) ON DELETE CASCADE,
+  FOREIGN KEY (recipient_id) REFERENCES users(id) ON DELETE CASCADE,
+  INDEX idx_roommate_message_thread (sender_id, recipient_id, created_at)
+) ENGINE=InnoDB;
+
+CREATE TABLE IF NOT EXISTS roommate_blocks (
+  blocker_id INT NOT NULL,
+  blocked_id INT NOT NULL,
+  created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  PRIMARY KEY (blocker_id, blocked_id),
+  FOREIGN KEY (blocker_id) REFERENCES users(id) ON DELETE CASCADE,
+  FOREIGN KEY (blocked_id) REFERENCES users(id) ON DELETE CASCADE
+) ENGINE=InnoDB;
+
+CREATE TABLE IF NOT EXISTS roommate_reports (
+  id BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+  reporter_id INT NOT NULL,
+  reported_id INT NOT NULL,
+  reason ENUM('harassment', 'spam', 'inappropriate', 'safety', 'other') NOT NULL,
+  details VARCHAR(1000) NULL,
+  created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  FOREIGN KEY (reporter_id) REFERENCES users(id) ON DELETE CASCADE,
+  FOREIGN KEY (reported_id) REFERENCES users(id) ON DELETE CASCADE
+) ENGINE=InnoDB;
+
+CREATE TABLE IF NOT EXISTS verification_submissions (
+  id BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+  property_id INT NOT NULL,
+  owner_id INT NOT NULL,
+  status ENUM('pending', 'approved', 'rejected') NOT NULL DEFAULT 'pending',
+  owner_note VARCHAR(1000) NULL,
+  reviewer_id INT NULL,
+  review_note VARCHAR(1000) NULL,
+  submitted_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  reviewed_at DATETIME NULL,
+  FOREIGN KEY (property_id) REFERENCES properties(id) ON DELETE CASCADE,
+  FOREIGN KEY (owner_id) REFERENCES users(id) ON DELETE CASCADE,
+  FOREIGN KEY (reviewer_id) REFERENCES users(id) ON DELETE SET NULL
+) ENGINE=InnoDB;
+
+CREATE TABLE IF NOT EXISTS verification_documents (
+  id BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+  submission_id BIGINT UNSIGNED NOT NULL,
+  document_type VARCHAR(80) NOT NULL,
+  document_reference VARCHAR(1000) NOT NULL,
+  created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  FOREIGN KEY (submission_id) REFERENCES verification_submissions(id) ON DELETE CASCADE
+) ENGINE=InnoDB;
+
+CREATE TABLE IF NOT EXISTS moderation_reports (
+  id BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+  reporter_id INT NOT NULL,
+  target_type ENUM('user', 'property', 'review', 'booking') NOT NULL,
+  target_id BIGINT UNSIGNED NOT NULL,
+  reason VARCHAR(1000) NOT NULL,
+  status ENUM('open', 'reviewed', 'dismissed', 'actioned') NOT NULL DEFAULT 'open',
+  admin_note VARCHAR(1000) NULL,
+  reviewed_by INT NULL,
+  created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  reviewed_at DATETIME NULL,
+  FOREIGN KEY (reporter_id) REFERENCES users(id) ON DELETE CASCADE,
+  FOREIGN KEY (reviewed_by) REFERENCES users(id) ON DELETE SET NULL
+) ENGINE=InnoDB;
+
+CREATE TABLE IF NOT EXISTS user_moderation (
+  user_id INT NOT NULL PRIMARY KEY,
+  status ENUM('active', 'suspended') NOT NULL DEFAULT 'active',
+  note VARCHAR(1000) NULL,
+  updated_by INT NULL,
+  updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+  FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE,
+  FOREIGN KEY (updated_by) REFERENCES users(id) ON DELETE SET NULL
+) ENGINE=InnoDB;
+
+CREATE TABLE IF NOT EXISTS admin_activity (
+  id BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+  admin_id INT NOT NULL,
+  action VARCHAR(100) NOT NULL,
+  target_type VARCHAR(40) NOT NULL,
+  target_id BIGINT UNSIGNED NULL,
+  summary VARCHAR(500) NOT NULL,
+  created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  FOREIGN KEY (admin_id) REFERENCES users(id) ON DELETE CASCADE
+) ENGINE=InnoDB;

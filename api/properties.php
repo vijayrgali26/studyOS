@@ -97,6 +97,7 @@ if ($page === false || $page < 1 || $page > 10000 ||
 $offset = ($page - 1) * $perPage;
 
 $conditions = [];
+$conditions[] = "COALESCE(d.moderation_status, 'approved') = 'approved'";
 $params = [];
 $like = function ($value) {
     return "%" . strtr($value, ["\\" => "\\\\", "%" => "\\%", "_" => "\\_"]) . "%";

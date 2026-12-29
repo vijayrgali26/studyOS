@@ -12,6 +12,12 @@ if ($method === "POST") {
         $email = strtolower(trim($input["email"] ?? ""));
         $password = $input["password"] ?? "";
         $phone = trim($input["phone"] ?? "");
+        $role = $input["role"] ?? "student";
+        if (!in_array($role, ["student", "owner"], true)) {
+            http_response_code(400);
+            echo json_encode(["error" => "Choose student or owner for your account"]);
+            exit;
+        }
         if ($name === "" || !filter_var($email, FILTER_VALIDATE_EMAIL) || strlen($password) < 6) {
             http_response_code(400);
             echo json_encode(["error" => "Valid name, email and a 6-character password are required"]);
@@ -24,13 +30,26 @@ if ($method === "POST") {
             echo json_encode(["error" => "An account with this email already exists"]);
             exit;
         }
-        $statement = $pdo->prepare("INSERT INTO users (name, email, password, phone) VALUES (?, ?, ?, ?)");
-        $statement->execute([$name, $email, password_hash($password, PASSWORD_DEFAULT), $phone]);
-        $user = ["id" => (int) $pdo->lastInsertId(), "name" => $name, "email" => $email];
+        $pdo->beginTransaction();
+        try {
+            $statement = $pdo->prepare("INSERT INTO users (name, email, password, phone) VALUES (?, ?, ?, ?)");
+            $statement->execute([$name, $email, password_hash($password, PASSWORD_DEFAULT), $phone]);
+            $id = (int) $pdo->lastInsertId();
+            $roleInsert = $pdo->prepare("INSERT INTO user_roles (user_id, role) VALUES (?, ?)");
+            $roleInsert->execute([$id, $role]);
+            $pdo->commit();
+        } catch (Throwable $error) {
+            if ($pdo->inTransaction()) $pdo->rollBack();
+            throw $error;
+        }
+        $user = ["id" => $id, "name" => $name, "email" => $email, "roles" => [$role], "role" => $role];
     } else {
         $email = strtolower(trim($input["email"] ?? ""));
         $password = $input["password"] ?? "";
-        $statement = $pdo->prepare("SELECT id, name, email, password FROM users WHERE email = ?");
+        $statement = $pdo->prepare(
+            "SELECT u.id, u.name, u.email, u.password, COALESCE(um.status, 'active') AS account_status
+             FROM users u LEFT JOIN user_moderation um ON um.user_id = u.id WHERE u.email = ?"
+        );
         $statement->execute([$email]);
         $record = $statement->fetch(PDO::FETCH_ASSOC);
         if (!$record || !password_verify($password, $record["password"])) {
@@ -38,13 +57,49 @@ if ($method === "POST") {
             echo json_encode(["error" => "Invalid email or password"]);
             exit;
         }
-        $user = ["id" => (int) $record["id"], "name" => $record["name"], "email" => $record["email"]];
+        if ($record["account_status"] !== "active") {
+            http_response_code(403);
+            echo json_encode(["error" => "This account is currently suspended"]);
+            exit;
+        }
+        $roleQuery = $pdo->prepare("SELECT role FROM user_roles WHERE user_id = ? ORDER BY FIELD(role, 'admin', 'owner', 'student')");
+        $roleQuery->execute([(int) $record["id"]]);
+        $roles = $roleQuery->fetchAll(PDO::FETCH_COLUMN);
+        if (!$roles) {
+            $roleInsert = $pdo->prepare("INSERT IGNORE INTO user_roles (user_id, role) VALUES (?, 'student')");
+            $roleInsert->execute([(int) $record["id"]]);
+            $roles = ["student"];
+        }
+        $user = ["id" => (int) $record["id"], "name" => $record["name"], "email" => $record["email"], "roles" => $roles, "role" => $roles[0]];
     }
     $_SESSION["user"] = $user;
     session_regenerate_id(true);
-    echo json_encode(["success" => true, "user" => $user]);
+    echo json_encode([
+        "success" => true,
+        "user" => $user,
+        "csrf_token" => roomly_csrf_token()
+    ]);
 } elseif ($method === "GET") {
-    echo json_encode(["user" => $_SESSION["user"] ?? null]);
+    $user = $_SESSION["user"] ?? null;
+    if ($user) {
+        $status = $pdo->prepare("SELECT status FROM user_moderation WHERE user_id = ?");
+        $status->execute([(int) $user["id"]]);
+        if ($status->fetchColumn() === "suspended") {
+            unset($_SESSION["user"]);
+            $user = null;
+        }
+    }
+    if ($user) {
+        $roleQuery = $pdo->prepare("SELECT role FROM user_roles WHERE user_id = ? ORDER BY FIELD(role, 'admin', 'owner', 'student')");
+        $roleQuery->execute([(int) $user["id"]]);
+        $user["roles"] = $roleQuery->fetchAll(PDO::FETCH_COLUMN);
+        $user["role"] = $user["roles"][0] ?? "student";
+        $_SESSION["user"] = $user;
+    }
+    echo json_encode([
+        "user" => $user,
+        "csrf_token" => roomly_csrf_token()
+    ]);
 } elseif ($method === "DELETE") {
     session_destroy();
     echo json_encode(["success" => true]);

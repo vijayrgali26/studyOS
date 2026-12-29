@@ -8,6 +8,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=Manrope:wght@700;800&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" integrity="sha256-p4NxAoJBhIIN+hmNHrzRCf9tD/miZyoHS5obTRR9BMY=" crossorigin="">
   <link rel="stylesheet" href="styles.css">
 </head>
 <body>
@@ -23,6 +24,14 @@
       <div class="nav-links" id="navLinks">
         <a class="active" href="#/">Explore</a>
         <a href="#/shortlist">Shortlist <span class="count-badge" id="shortlistCount">0</span></a>
+        <a href="#/compare">Compare</a>
+        <a href="#/calculator">Cost estimator</a>
+        <a href="#/assistant">Roomly Assistant</a>
+        <a href="#/roommates">Roommates</a>
+        <a href="#/activity">My requests</a>
+        <a href="#/property-notifications">Property alerts <span class="count-badge" id="notificationCount" hidden>0</span></a>
+        <a href="#/notifications">Alerts</a>
+        <a href="#/dashboard" id="dashboardLink" hidden>Dashboard</a>
         <button class="nav-login" id="loginButton" type="button">Log in</button>
       </div>
     </nav>
@@ -42,6 +51,12 @@
         <label>Name <span id="nameLabel">(optional)</span>
           <input id="authName" type="text" autocomplete="name" placeholder="Your name">
         </label>
+        <label id="accountRoleLabel" hidden>Account type
+          <select id="authRole">
+            <option value="student">Student</option>
+            <option value="owner">Property owner</option>
+          </select>
+        </label>
         <label>Email
           <input id="authEmail" type="email" autocomplete="email" placeholder="you@example.com" required>
         </label>
@@ -56,6 +71,7 @@
   <div class="toast" id="toast" role="status" aria-live="polite"></div>
   <script crossorigin src="https://unpkg.com/react@18/umd/react.production.min.js"></script>
   <script crossorigin src="https://unpkg.com/react-dom@18/umd/react-dom.production.min.js"></script>
+  <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" integrity="sha256-20nQCchB9co0qIjJZRGuk2/Z9VM+kNiyxNV1lvTlZBo=" crossorigin=""></script>
   <script src="app.js"></script>
 </body>
 </html>

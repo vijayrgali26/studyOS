@@ -24,3 +24,14 @@ try {
     echo json_encode(["error" => "Database connection failed"]);
     exit;
 }
+
+if (isset($_SESSION["user"]["id"]) && basename($_SERVER["SCRIPT_FILENAME"] ?? "") !== "auth.php") {
+    $accountStatus = $pdo->prepare("SELECT status FROM user_moderation WHERE user_id = ?");
+    $accountStatus->execute([(int) $_SESSION["user"]["id"]]);
+    if ($accountStatus->fetchColumn() === "suspended") {
+        unset($_SESSION["user"]);
+        http_response_code(403);
+        echo json_encode(["error" => "This account is currently suspended"]);
+        exit;
+    }
+}

@@ -27,6 +27,11 @@ whose database status is `verified`.
 - City/gender/budget filtering, expanded by the search API
 - Shortlist and PHP password-hash authentication
 - React-rendered property cards and Fetch-based updates
+- Leaflet maps and OSM nearby places from live Overpass data, with Nominatim
+  geocoding fallback and a graceful unavailable state
+- Per-user booking/visit notifications with read/unread state
+- Database-grounded assistant recommendations filtered by budget, location and
+  recorded preferences
 
 ## Technology
 
@@ -34,8 +39,8 @@ HTML, CSS, JavaScript, React, PHP REST-style endpoints, PDO and MySQL/MariaDB.
 
 ## Remaining release stages
 
-Booking and visits, reviews, cost calculator, role-protected student/owner/admin
-dashboards, roommate matching and messaging, property verification workflows,
-Leaflet/OpenStreetMap nearby places, and database-grounded assistant
-recommendations remain future work. The InfinityFree package is prepared, but a
-live hosting account/database and public project URL have not been configured.
+Property owner/admin review tools, bookings and visits, reviews, cost
+calculator, role-protected student/owner/admin dashboards, roommate matching
+and messaging, and property verification workflows are implemented in this
+workspace. The InfinityFree package is prepared, but a live hosting
+account/database and public project URL have not been configured.
